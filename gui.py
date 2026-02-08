@@ -659,6 +659,8 @@ AI：已经是最低价了呢，质量绝对有保障。
 
         # 绑定点击事件处理操作列
         self.products_tree.bind('<ButtonRelease-1>', self._on_products_tree_click)
+        # 绑定右键点击事件显示上下文菜单
+        self.products_tree.bind('<Button-3>', self._on_products_tree_right_click)
 
         scrollbar = ttk.Scrollbar(list_frame, orient="vertical", command=self.products_tree.yview)
         self.products_tree.configure(yscrollcommand=scrollbar.set)
@@ -972,11 +974,36 @@ AI：已经是最低价了呢，质量绝对有保障。
         if bbox:
             cell_x = event.x - bbox[0]
             cell_width = bbox[2]
-            # 左半边是编辑，右半边是删除
+            # 左半边是编辑（编辑按钮），右半边是删除（删除按钮）
             if cell_x < cell_width / 2:
                 self._edit_product(product_item_id)
             else:
                 self._delete_product_by_id(product_item_id, product_title)
+    
+    def _on_products_tree_right_click(self, event):
+        """处理商品列表右键点击事件 - 显示上下文菜单"""
+        # 选择被点击的行
+        region = self.products_tree.identify_region(event.x, event.y)
+        if region != 'cell' and region != 'heading':
+            return
+        
+        item_id = self.products_tree.identify_row(event.y)
+        if not item_id:
+            return
+        
+        self.products_tree.selection_set(item_id)
+        
+        item = self.products_tree.item(item_id)
+        product_item_id = item['values'][0]
+        product_title = item['values'][1]
+        
+        # 创建右键菜单
+        menu = tk.Menu(self.root, tearoff=0)
+        menu.add_command(label="编辑商品", command=lambda: self._edit_product(product_item_id))
+        menu.add_command(label="删除商品", command=lambda: self._delete_product_by_id(product_item_id, product_title))
+        
+        # 在鼠标位置显示菜单
+        menu.post(event.x_root, event.y_root)
 
     def _edit_product(self, item_id: str):
         """编辑商品对话框"""
@@ -1067,73 +1094,93 @@ AI：已经是最低价了呢，质量绝对有保障。
         page = ttk.Frame(self.content_frame)
         self.pages["system_settings"] = page
 
-        # LLM API 配置
-        api_frame = ttk.LabelFrame(page, text="配置设置", padding=15)
-        api_frame.pack(fill="x", padx=20, pady=15)
+        # LLM模型配置
+        llm_frame = ttk.LabelFrame(page, text="LLM模型配置", padding=15)
+        llm_frame.pack(fill="x", padx=20, pady=15)
+
+        # 模型选择
+        row1 = ttk.Frame(llm_frame)
+        row1.pack(fill="x", pady=5)
+        ttk.Label(row1, text="模型提供商:", width=15).pack(side="left")
+        self.llm_provider_var = tk.StringVar(value="openai")
+        provider_combo = ttk.Combobox(row1, textvariable=self.llm_provider_var, width=20, state="readonly")
+        provider_combo['values'] = (
+            'OpenAI (GPT-3.5/4)',
+            '通义千问 (Qwen)',
+            '文心一言 (ERNIE)',
+            '智谱AI (GLM)',
+            '百川智能 (Baichuan)',
+            '月之暗面 (Moonshot)',
+            'DeepSeek',
+            'Ollama (本地模型)',
+            '自定义 (OpenAI兼容)'
+        )
+        provider_combo.pack(side="left", padx=5)
+        provider_combo.bind("<<ComboboxSelected>>", self._on_provider_change)
 
         # API Key
-        row1 = ttk.Frame(api_frame)
-        row1.pack(fill="x", pady=5)
-        ttk.Label(row1, text="LLM API Key:", width=15).pack(side="left")
+        row2 = ttk.Frame(llm_frame)
+        row2.pack(fill="x", pady=5)
+        ttk.Label(row2, text="API Key:", width=15).pack(side="left")
         self.api_token_var = tk.StringVar()
-        self.api_token_entry = ttk.Entry(row1, textvariable=self.api_token_var, width=50, show="*")
+        self.api_token_entry = ttk.Entry(row2, textvariable=self.api_token_var, width=50, show="*")
         self.api_token_entry.pack(side="left", padx=5)
         self.api_token_entry.bind("<FocusOut>", lambda e: self._auto_save_config())
         self.show_token = tk.BooleanVar(value=False)
-        ttk.Checkbutton(row1, text="显示", variable=self.show_token,
+        ttk.Checkbutton(row2, text="显示", variable=self.show_token,
                        command=self._toggle_token_visibility).pack(side="left", padx=5)
 
-        # 模型名称
-        row2 = ttk.Frame(api_frame)
-        row2.pack(fill="x", pady=5)
-        ttk.Label(row2, text="LLM模型:", width=15).pack(side="left")
-        self.bot_id_var = tk.StringVar()
-        bot_id_entry = ttk.Entry(row2, textvariable=self.bot_id_var, width=50)
-        bot_id_entry.pack(side="left", padx=5)
-        bot_id_entry.bind("<FocusOut>", lambda e: self._auto_save_config())
-        ttk.Button(row2, text="测试连接", command=self._test_llm_connection).pack(side="left", padx=20)
+        # API Base URL
+        row3 = ttk.Frame(llm_frame)
+        row3.pack(fill="x", pady=5)
+        ttk.Label(row3, text="API地址:", width=15).pack(side="left")
+        self.api_base_var = tk.StringVar(value="https://api.openai.com/v1")
+        api_base_entry = ttk.Entry(row3, textvariable=self.api_base_var, width=50)
+        api_base_entry.pack(side="left", padx=5)
+        api_base_entry.bind("<FocusOut>", lambda e: self._auto_save_config())
 
-        # 数据库配置
+        # 模型名称
+        row4 = ttk.Frame(llm_frame)
+        row4.pack(fill="x", pady=5)
+        ttk.Label(row4, text="模型名称:", width=15).pack(side="left")
+        self.model_name_var = tk.StringVar(value="gpt-3.5-turbo")
+        model_name_entry = ttk.Entry(row4, textvariable=self.model_name_var, width=30)
+        model_name_entry.pack(side="left", padx=5)
+        model_name_entry.bind("<FocusOut>", lambda e: self._auto_save_config())
+        ttk.Button(row4, text="测试连接", command=self._test_llm_connection).pack(side="left", padx=20)
+
+        # 本地模型配置（Ollama）
+        local_frame = ttk.LabelFrame(page, text="本地模型配置 (Ollama)", padding=15)
+        local_frame.pack(fill="x", padx=20, pady=10)
+
+        lrow1 = ttk.Frame(local_frame)
+        lrow1.pack(fill="x", pady=5)
+        ttk.Label(lrow1, text="服务地址:", width=15).pack(side="left")
+        self.local_base_var = tk.StringVar(value="http://localhost:11434")
+        local_base_entry = ttk.Entry(lrow1, textvariable=self.local_base_var, width=40)
+        local_base_entry.pack(side="left", padx=5)
+        local_base_entry.bind("<FocusOut>", lambda e: self._auto_save_config())
+
+        lrow2 = ttk.Frame(local_frame)
+        lrow2.pack(fill="x", pady=5)
+        ttk.Label(lrow2, text="本地模型:", width=15).pack(side="left")
+        self.local_model_var = tk.StringVar(value="llama2")
+        local_model_entry = ttk.Entry(lrow2, textvariable=self.local_model_var, width=30)
+        local_model_entry.pack(side="left", padx=5)
+        local_model_entry.bind("<FocusOut>", lambda e: self._auto_save_config())
+
+        # SQLite数据库配置
         db_frame = ttk.LabelFrame(page, text="SQLite数据库配置 (对话记忆)", padding=15)
         db_frame.pack(fill="x", padx=20, pady=10)
 
-        # 数据库地址和端口
-        row3 = ttk.Frame(db_frame)
-        row3.pack(fill="x", pady=5)
-        ttk.Label(row3, text="数据库地址:", width=12).pack(side="left")
-        self.db_host_var = tk.StringVar(value="localhost")
-        db_host_entry = ttk.Entry(row3, textvariable=self.db_host_var, width=20)
-        db_host_entry.pack(side="left", padx=5)
-        db_host_entry.bind("<FocusOut>", lambda e: self._auto_save_config())
-        ttk.Label(row3, text="端口:").pack(side="left", padx=(20, 5))
-        self.db_port_var = tk.StringVar(value="3306")
-        db_port_entry = ttk.Entry(row3, textvariable=self.db_port_var, width=8)
-        db_port_entry.pack(side="left")
-        db_port_entry.bind("<FocusOut>", lambda e: self._auto_save_config())
-
-        # 用户名和密码
-        row4 = ttk.Frame(db_frame)
-        row4.pack(fill="x", pady=5)
-        ttk.Label(row4, text="用户名:", width=12).pack(side="left")
-        self.db_user_var = tk.StringVar(value="root")
-        db_user_entry = ttk.Entry(row4, textvariable=self.db_user_var, width=15)
-        db_user_entry.pack(side="left", padx=5)
-        db_user_entry.bind("<FocusOut>", lambda e: self._auto_save_config())
-        ttk.Label(row4, text="密码:").pack(side="left", padx=(20, 5))
-        self.db_password_var = tk.StringVar(value="root")
-        db_password_entry = ttk.Entry(row4, textvariable=self.db_password_var, width=15, show="*")
-        db_password_entry.pack(side="left")
-        db_password_entry.bind("<FocusOut>", lambda e: self._auto_save_config())
-
-        # 数据库名和测试按钮
-        row5 = ttk.Frame(db_frame)
-        row5.pack(fill="x", pady=5)
-        ttk.Label(row5, text="数据库名:", width=12).pack(side="left")
-        self.db_name_var = tk.StringVar(value="xianyu")
-        db_name_entry = ttk.Entry(row5, textvariable=self.db_name_var, width=15)
-        db_name_entry.pack(side="left", padx=5)
-        db_name_entry.bind("<FocusOut>", lambda e: self._auto_save_config())
-        ttk.Button(row5, text="测试连接", command=self._test_db_connection).pack(side="left", padx=20)
+        dbrow = ttk.Frame(db_frame)
+        dbrow.pack(fill="x", pady=5)
+        ttk.Label(dbrow, text="数据库文件:", width=15).pack(side="left")
+        self.db_path_var = tk.StringVar(value="xianyu.db")
+        db_path_entry = ttk.Entry(dbrow, textvariable=self.db_path_var, width=40)
+        db_path_entry.pack(side="left", padx=5)
+        db_path_entry.bind("<FocusOut>", lambda e: self._auto_save_config())
+        ttk.Button(dbrow, text="测试连接", command=self._test_db_connection).pack(side="left", padx=20)
 
         # 浏览器窗口配置
         browser_frame = ttk.LabelFrame(page, text="浏览器窗口配置", padding=15)
@@ -1141,7 +1188,7 @@ AI：已经是最低价了呢，质量绝对有保障。
 
         browser_row = ttk.Frame(browser_frame)
         browser_row.pack(fill="x", pady=5)
-        ttk.Label(browser_row, text="窗口宽度:", width=12).pack(side="left")
+        ttk.Label(browser_row, text="窗口宽度:", width=15).pack(side="left")
         self.browser_width_var = tk.StringVar(value="1280")
         browser_width_entry = ttk.Entry(browser_row, textvariable=self.browser_width_var, width=8)
         browser_width_entry.pack(side="left", padx=5)
@@ -1213,19 +1260,36 @@ AI：已经是最低价了呢，质量绝对有保障。
     # ==================== 配置相关方法 ====================
     def _load_config(self):
         """加载配置"""
+        # LLM配置
         self.api_token_var.set(os.getenv("LLM_API_KEY", ""))
-        self.bot_id_var.set(os.getenv("LLM_MODEL", "gpt-3.5-turbo"))
+        self.api_base_var.set(os.getenv("LLM_API_BASE", "https://api.openai.com/v1"))
+        self.model_name_var.set(os.getenv("LLM_MODEL", "gpt-3.5-turbo"))
+        self.local_base_var.set(os.getenv("LLM_LOCAL_BASE", "http://localhost:11434"))
+        self.local_model_var.set(os.getenv("LLM_LOCAL_MODEL", "llama2"))
+        
+        # 设置模型提供商下拉框
+        provider = os.getenv("LLM_PROVIDER", "openai")
+        provider_display_map = {
+            'openai': 'OpenAI (GPT-3.5/4)',
+            'qwen': '通义千问 (Qwen)',
+            'ernie': '文心一言 (ERNIE)',
+            'zhipu': '智谱AI (GLM)',
+            'baichuan': '百川智能 (Baichuan)',
+            'moonshot': '月之暗面 (Moonshot)',
+            'deepseek': 'DeepSeek',
+            'ollama': 'Ollama (本地模型)',
+            'custom': '自定义 (OpenAI兼容)'
+        }
+        self.llm_provider_var.set(provider_display_map.get(provider, 'OpenAI (GPT-3.5/4)'))
+        
+        # 数据库配置
+        self.db_path_var.set(os.getenv("DB_PATH", "xianyu.db"))
         self.interval_var.set(os.getenv("XIANYU_CHECK_INTERVAL", "2"))
         self.skip_duplicate_var.set(os.getenv("SKIP_DUPLICATE_MSG", "true").lower() == "true")
         self.msg_expire_var.set(os.getenv("MSG_EXPIRE_SECONDS", "60"))
         self.inactive_enabled_var.set(os.getenv("INACTIVE_ENABLED", "true").lower() == "true")
         self.inactive_timeout_var.set(os.getenv("INACTIVE_TIMEOUT_MINUTES", "3"))
         self.enter_delay_var.set(os.getenv("CONVERSATION_ENTER_DELAY", "1.5"))
-        self.db_host_var.set(os.getenv("DB_HOST", "localhost"))
-        self.db_port_var.set(os.getenv("DB_PORT", "3306"))
-        self.db_user_var.set(os.getenv("DB_USER", "root"))
-        self.db_password_var.set(os.getenv("DB_PASSWORD", "root"))
-        self.db_name_var.set(os.getenv("DB_NAME", "xianyu"))
         self.memory_enabled_var.set(os.getenv("MEMORY_ENABLED", "true").lower() == "true")
         self.memory_rounds_var.set(os.getenv("MEMORY_CONTEXT_ROUNDS", "5"))
         self.merge_enabled_var.set(Config.MESSAGE_MERGE_ENABLED)
@@ -1249,7 +1313,30 @@ AI：已经是最低价了呢，质量绝对有保障。
                 self.env_path.touch()
 
             set_key(str(self.env_path), "LLM_API_KEY", self.api_token_var.get())
-            set_key(str(self.env_path), "LLM_MODEL", self.bot_id_var.get())
+            set_key(str(self.env_path), "LLM_API_BASE", self.api_base_var.get())
+            set_key(str(self.env_path), "LLM_MODEL", self.model_name_var.get())
+            set_key(str(self.env_path), "LLM_LOCAL_BASE", self.local_base_var.get())
+            set_key(str(self.env_path), "LLM_LOCAL_MODEL", self.local_model_var.get())
+            
+            # 保存模型提供商
+            provider_display = self.llm_provider_var.get()
+            provider_map = {
+                'OpenAI (GPT-3.5/4)': 'openai',
+                '通义千问 (Qwen)': 'qwen',
+                '文心一言 (ERNIE)': 'ernie',
+                '智谱AI (GLM)': 'zhipu',
+                '百川智能 (Baichuan)': 'baichuan',
+                '月之暗面 (Moonshot)': 'moonshot',
+                'DeepSeek': 'deepseek',
+                'Ollama (本地模型)': 'ollama',
+                '自定义 (OpenAI兼容)': 'custom'
+            }
+            provider = provider_map.get(provider_display, 'openai')
+            set_key(str(self.env_path), "LLM_PROVIDER", provider)
+            
+            # 数据库配置
+            set_key(str(self.env_path), "DB_TYPE", "sqlite")
+            set_key(str(self.env_path), "DB_PATH", self.db_path_var.get())
             set_key(str(self.env_path), "XIANYU_CHECK_INTERVAL", self.interval_var.get())
             set_key(str(self.env_path), "HEADLESS", "false")
             set_key(str(self.env_path), "SKIP_DUPLICATE_MSG", str(self.skip_duplicate_var.get()).lower())
@@ -1257,11 +1344,6 @@ AI：已经是最低价了呢，质量绝对有保障。
             set_key(str(self.env_path), "INACTIVE_ENABLED", str(self.inactive_enabled_var.get()).lower())
             set_key(str(self.env_path), "INACTIVE_TIMEOUT_MINUTES", self.inactive_timeout_var.get())
             set_key(str(self.env_path), "CONVERSATION_ENTER_DELAY", self.enter_delay_var.get())
-            set_key(str(self.env_path), "DB_HOST", self.db_host_var.get())
-            set_key(str(self.env_path), "DB_PORT", self.db_port_var.get())
-            set_key(str(self.env_path), "DB_USER", self.db_user_var.get())
-            set_key(str(self.env_path), "DB_PASSWORD", self.db_password_var.get())
-            set_key(str(self.env_path), "DB_NAME", self.db_name_var.get())
             set_key(str(self.env_path), "MEMORY_ENABLED", str(self.memory_enabled_var.get()).lower())
             set_key(str(self.env_path), "MEMORY_CONTEXT_ROUNDS", self.memory_rounds_var.get())
             set_key(str(self.env_path), "MESSAGE_MERGE_ENABLED", str(self.merge_enabled_var.get()).lower())
@@ -1324,68 +1406,144 @@ AI：已经是最低价了呢，质量绝对有保障。
         self._auto_save_config()
 
     def _test_db_connection(self):
-        """测试数据库连接"""
+        """测试SQLite数据库连接"""
         try:
-            import pymysql
-            conn = pymysql.connect(
-                host=self.db_host_var.get(),
-                port=int(self.db_port_var.get()),
-                user=self.db_user_var.get(),
-                password=self.db_password_var.get(),
-                database=self.db_name_var.get(),
-                charset='utf8mb4'
-            )
+            import sqlite3
+            db_path = self.db_path_var.get()
+            conn = sqlite3.connect(db_path)
+            cursor = conn.cursor()
+            cursor.execute("SELECT sqlite_version()")
+            version = cursor.fetchone()[0]
             conn.close()
-            messagebox.showinfo("成功", "数据库连接成功！")
-            self._log("数据库连接测试成功")
+            messagebox.showinfo("成功", f"SQLite数据库连接成功！\n\n数据库文件: {db_path}\nSQLite版本: {version}")
+            self._log("SQLite数据库连接测试成功")
         except Exception as e:
             messagebox.showerror("错误", f"数据库连接失败: {e}")
             self._log(f"数据库连接失败: {e}")
 
+    def _on_provider_change(self, event=None):
+        """模型提供商选择变化时的处理"""
+        provider_display = self.llm_provider_var.get()
+        
+        # 映射显示值到实际提供商代码
+        provider_map = {
+            'OpenAI (GPT-3.5/4)': 'openai',
+            '通义千问 (Qwen)': 'qwen',
+            '文心一言 (ERNIE)': 'ernie',
+            '智谱AI (GLM)': 'zhipu',
+            '百川智能 (Baichuan)': 'baichuan',
+            '月之暗面 (Moonshot)': 'moonshot',
+            'DeepSeek': 'deepseek',
+            'Ollama (本地模型)': 'ollama',
+            '自定义 (OpenAI兼容)': 'custom'
+        }
+        
+        provider = provider_map.get(provider_display, 'openai')
+
+        # 根据提供商设置默认值
+        if provider == 'openai':
+            self.api_base_var.set("https://api.openai.com/v1")
+            self.model_name_var.set("gpt-3.5-turbo")
+        elif provider == 'qwen':
+            self.api_base_var.set("https://dashscope.aliyuncs.com/compatible-mode/v1")
+            self.model_name_var.set("qwen-turbo")
+        elif provider == 'ernie':
+            self.api_base_var.set("https://aip.baidubce.com/rpc/2.0/ai_custom/v1/wenxinworkshop/chat")
+            self.model_name_var.set("ernie-bot-turbo")
+        elif provider == 'zhipu':
+            self.api_base_var.set("https://open.bigmodel.cn/api/paas/v4")
+            self.model_name_var.set("glm-4")
+        elif provider == 'baichuan':
+            self.api_base_var.set("https://api.baichuan-ai.com/v1")
+            self.model_name_var.set("Baichuan4")
+        elif provider == 'moonshot':
+            self.api_base_var.set("https://api.moonshot.cn/v1")
+            self.model_name_var.set("moonshot-v1-8k")
+        elif provider == 'deepseek':
+            self.api_base_var.set("https://api.deepseek.com/v1")
+            self.model_name_var.set("deepseek-chat")
+        elif provider == 'ollama':
+            self.api_base_var.set("")
+            self.model_name_var.set("")
+        elif provider == 'custom':
+            self.api_base_var.set("")
+            self.model_name_var.set("")
+
+        self._auto_save_config()
+
     def _test_llm_connection(self):
         """测试LLM API连接"""
+        provider_display = self.llm_provider_var.get()
         api_key = self.api_token_var.get().strip()
-        model = self.bot_id_var.get().strip()
+        api_base = self.api_base_var.get().strip()
+        model = self.model_name_var.get().strip()
 
-        if not api_key:
-            messagebox.showerror("错误", "请先填写 LLM API Key")
-            return
-        if not model:
-            messagebox.showerror("错误", "请先填写 LLM 模型名称")
+        # 映射显示值到实际提供商代码
+        provider_map = {
+            'OpenAI (GPT-3.5/4)': 'openai',
+            '通义千问 (Qwen)': 'qwen',
+            '文心一言 (ERNIE)': 'ernie',
+            '智谱AI (GLM)': 'zhipu',
+            '百川智能 (Baichuan)': 'baichuan',
+            '月之暗面 (Moonshot)': 'moonshot',
+            'DeepSeek': 'deepseek',
+            'Ollama (本地模型)': 'ollama',
+            '自定义 (OpenAI兼容)': 'custom'
+        }
+        
+        provider = provider_map.get(provider_display, 'openai')
+
+        if provider != 'ollama' and not api_key:
+            messagebox.showerror("错误", "请先填写 API Key")
             return
 
-        # 检查 token 格式
-        if api_key.startswith('/') or ':/' in api_key or api_key.endswith('.bat'):
-            messagebox.showerror("错误", "API Key 格式错误！\n\n看起来你填的是文件路径，请填写正确的 LLM API Key。\n\n正确格式示例：sk-xxxxxxxxxxxxxxxxxxxxxxxx")
+        if provider == 'ollama':
+            if not self.local_base_var.get():
+                messagebox.showerror("错误", "请先填写本地模型服务地址")
+                return
+            api_base = self.local_base_var.get()
+            model = self.local_model_var.get()
+        elif not model:
+            messagebox.showerror("错误", "请先填写模型名称")
             return
 
         try:
             import httpx
-            from config import Config
 
             headers = {
-                "Authorization": f"Bearer {api_key}",
                 "Content-Type": "application/json"
             }
-            # 使用 LLM API 发送测试消息
+
+            if provider != 'ollama' and api_key:
+                headers["Authorization"] = f"Bearer {api_key}"
+
+            # 构建测试请求
+            if provider == 'ollama':
+                endpoint = f"{api_base}/api/generate"
+                payload = {
+                    "model": model,
+                    "prompt": "你好",
+                    "stream": False
+                }
+            else:
+                endpoint = f"{api_base}/chat/completions"
+                payload = {
+                    "model": model,
+                    "messages": [{"role": "user", "content": "你好"}],
+                    "max_tokens": 10
+                }
+
             with httpx.Client(timeout=30) as client:
-                response = client.post(
-                    f"{Config.LLM_API_BASE}/chat/completions",
-                    headers=headers,
-                    json={
-                        "model": model,
-                        "messages": [{"role": "user", "content": "你好"}],
-                        "max_tokens": 10
-                    }
-                )
+                response = client.post(endpoint, headers=headers, json=payload)
 
                 if response.status_code == 200:
-                    messagebox.showinfo("成功", f"LLM API 连接成功！\n\n模型: {model}")
-                    self._log(f"LLM API 连接测试成功，模型: {model}")
+                    messagebox.showinfo("成功", f"LLM API 连接成功！\n\n提供商: {provider_display}\n模型: {model}")
+                    self._log(f"LLM API 连接测试成功: {provider}/{model}")
                 else:
                     error_msg = response.text
                     messagebox.showerror("错误", f"LLM API 连接失败:\n{error_msg}")
                     self._log(f"LLM API 连接失败: {error_msg}")
+
         except Exception as e:
             messagebox.showerror("错误", f"LLM API 连接失败:\n{e}")
             self._log(f"LLM API 连接失败: {e}")
@@ -2089,15 +2247,35 @@ AI：已经是最低价了呢，质量绝对有保障。
 
     def _validate_required_config(self) -> bool:
         """验证必要配置是否已填写"""
-        validations = [
-            (self.api_token_var.get(), "请先填写 LLM API Key"),
-            (self.bot_id_var.get(), "请先填写 LLM 模型名称"),
-        ]
-        for value, message in validations:
-            if not value:
-                messagebox.showwarning("警告", message)
-                self._show_page("system_settings")
-                return False
+        provider_display = self.llm_provider_var.get()
+        provider_map = {
+            'OpenAI (GPT-3.5/4)': 'openai',
+            '通义千问 (Qwen)': 'qwen',
+            '文心一言 (ERNIE)': 'ernie',
+            '智谱AI (GLM)': 'zhipu',
+            '百川智能 (Baichuan)': 'baichuan',
+            '月之暗面 (Moonshot)': 'moonshot',
+            'DeepSeek': 'deepseek',
+            'Ollama (本地模型)': 'ollama',
+            '自定义 (OpenAI兼容)': 'custom'
+        }
+        provider = provider_map.get(provider_display, 'openai')
+        
+        if provider != 'ollama' and not self.api_token_var.get():
+            messagebox.showwarning("警告", "请先填写 LLM API Key")
+            self._show_page("system_settings")
+            return False
+        
+        if provider != 'ollama' and not self.model_name_var.get():
+            messagebox.showwarning("警告", "请先填写模型名称")
+            self._show_page("system_settings")
+            return False
+            
+        if provider == 'ollama' and not self.local_model_var.get():
+            messagebox.showwarning("警告", "请先填写本地模型名称")
+            self._show_page("system_settings")
+            return False
+            
         return True
 
     def _start(self):
@@ -2309,10 +2487,19 @@ AI：已经是最低价了呢，质量绝对有保障。
 
         self.float_ball.geometry(f"{self._ball_size}x{self._ball_size}+{x}+{y}")
 
-        # 设置窗口背景为透明色（Windows）
+        # 设置窗口背景为透明色
         transparent_color = "#010101"
         self.float_ball.config(bg=transparent_color)
-        self.float_ball.attributes("-transparentcolor", transparent_color)
+        
+        # Windows支持-transparentcolor，Linux使用-alpha
+        if sys.platform == 'win32':
+            self.float_ball.attributes("-transparentcolor", transparent_color)
+        else:
+            # Linux/Mac: 使用alpha实现半透明效果
+            try:
+                self.float_ball.attributes("-alpha", 0.9)
+            except:
+                pass  # 如果alpha也不支持，就保持不透明
 
         # 创建画布
         self.float_ball_canvas = tk.Canvas(
