@@ -4,13 +4,14 @@ from typing import Dict, Optional
 from loguru import logger
 import time
 from xianyu_browser import XianyuBrowser
-from coze_client import CozeClient
+from llm_client import LLMClient
+from llm_adapter import LLMAdapter
 from logger_setup import log_conversation, log_system_message
 from config import Config, CozeVars
 from db_manager import db_manager
 
 
-async def build_memory_context(coze_client: CozeClient, user_id: str, current_item_id: str, current_message: str) -> Optional[dict]:
+async def build_memory_context(llm_adapter: LLMAdapter, user_id: str, current_item_id: str, current_message: str) -> Optional[dict]:
     """
     为回头客构建新会话回忆上下文
 
@@ -18,7 +19,7 @@ async def build_memory_context(coze_client: CozeClient, user_id: str, current_it
     构建一个上下文字符串用于传递给新会话的第一条消息。
 
     Args:
-        coze_client: Coze客户端实例
+        llm_adapter: LLM适配器实例
         user_id: 用户ID
         current_item_id: 当前商品ID（排除）
         current_message: 当前用户消息
@@ -60,9 +61,9 @@ async def build_memory_context(coze_client: CozeClient, user_id: str, current_it
 
     logger.info(f"[新会话回忆] 用户 {user_id} 有旧会话: conv_id={old_conv_id}, item_id={old_item_id}, title={old_product_title}")
 
-    # 从 Coze API 获取旧会话的历史消息
+    # 从 LLM 获取旧会话的历史消息
     limit = Config.MEMORY_CONTEXT_ROUNDS * 2  # 每轮对话包含问+答
-    history = await coze_client.get_conversation_history(old_conv_id, limit)
+    history = await llm_adapter.get_conversation_history(old_conv_id, limit)
 
     if not history:
         logger.warning(f"[新会话回忆] 无法获取旧会话历史: {old_conv_id}")
@@ -112,7 +113,8 @@ class MessageHandler:
 
     def __init__(self):
         self.browser = XianyuBrowser()
-        self.coze_client = CozeClient()
+        self.llm_client = LLMClient()
+        self.llm_adapter = LLMAdapter(self.llm_client)
         # 已处理的消息标识 -> 处理时间戳 (用于过期检测)
         self.processed_messages: Dict[str, float] = {}
         # 从配置读取重复消息过滤设置
@@ -405,8 +407,8 @@ class MessageHandler:
                     logger.debug(f"[消息合并] 消息刚处理过 ({time_since:.0f}秒前)，跳过")
                     return
 
-            # 调用 Coze 获取回复
-            reply, new_conv_id = await self.coze_client.chat(
+            # 调用 LLM 获取回复
+            reply, new_conv_id = await self.llm_adapter.chat(
                 user_message=merged_message,
                 user_id=buyer_name,
                 conversation_id=conversation_id,
@@ -494,10 +496,10 @@ class MessageHandler:
                     return
 
             logger.info(f"[Inactive] 用户 {buyer_name} (user_id={user_id}) 超时，发送主动消息")
-            logger.info(f"[Inactive] 发送给Coze的消息: '{self.inactive_message}', conversation_id={conversation_id}")
+            logger.info(f"[Inactive] 发送给LLM的消息: '{self.inactive_message}', conversation_id={conversation_id}")
 
-            # 发送 inactive 消息给 Coze
-            reply, new_conv_id = await self.coze_client.chat(
+            # 发送 inactive 消息给 LLM
+            reply, new_conv_id = await self.llm_adapter.chat(
                 user_message=self.inactive_message,
                 user_id=buyer_name,
                 conversation_id=conversation_id,
@@ -507,18 +509,18 @@ class MessageHandler:
                 },
             )
 
-            logger.info(f"[Inactive] Coze 回复: {reply}")
+            logger.info(f"[Inactive] LLM 回复: {reply}")
 
             # 检查是否是错误消息（超时、失败等）
             error_messages = ["抱歉，", "系统", "超时", "失败", "错误"]
             is_error = any(err in reply for err in error_messages)
             if is_error:
-                logger.warning(f"[Inactive] Coze 返回错误消息，跳过发送: {reply}")
+                logger.warning(f"[Inactive] LLM 返回错误消息，跳过发送: {reply}")
                 return
 
             # 检查是否跳过发送
             if self.inactive_skip_response in reply:
-                logger.info(f"[Inactive] Coze 返回跳过标记，不发送消息给用户: {buyer_name}")
+                logger.info(f"[Inactive] LLM 返回跳过标记，不发送消息给用户: {buyer_name}")
             else:
                 # 发送消息给用户
                 await self._send_inactive_message_to_user(user_id, buyer_name, reply, conversation_id)
@@ -735,8 +737,8 @@ class MessageHandler:
         # 同时检查是否需要添加新会话回忆上下文
         memory_prefix = None  # 历史上下文前缀，用于消息合并时拼接
         if not conversation_id:
-            logger.info(f"[会话] 为用户 {buyer_name} 创建新的 Coze 会话...")
-            conversation_id = await self.coze_client.create_conversation(buyer_name)
+            logger.info(f"[会话] 为用户 {buyer_name} 创建新的 LLM 会话...")
+            conversation_id = await self.llm_adapter.create_conversation(buyer_name)
             if conversation_id:
                 db_manager.update_session_conversation_id(user_id, item_id, conversation_id)
                 logger.info(f"[会话] 新会话已创建: {conversation_id}")
@@ -745,7 +747,7 @@ class MessageHandler:
             if customer_type == 'returning' and Config.MEMORY_ENABLED:
                 logger.info(f"[新会话回忆] 检测到回头客，准备获取历史上下文")
                 memory_result = await build_memory_context(
-                    self.coze_client, user_id, item_id, full_message
+                    self.llm_adapter, user_id, item_id, full_message
                 )
                 if memory_result:
                     # 保存前缀（用于消息合并时拼接）和完整消息
@@ -858,8 +860,8 @@ class MessageHandler:
                     await self.browser.go_back_to_list()
                     return
 
-            # 调用 Coze 获取回复
-            reply, new_conv_id = await self.coze_client.chat(
+            # 调用 LLM 获取回复
+            reply, new_conv_id = await self.llm_adapter.chat(
                 user_message=full_message,
                 user_id=buyer_name,
                 conversation_id=data['conversation_id'],

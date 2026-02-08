@@ -59,7 +59,7 @@ class XianyuGUI:
         self.env_path = Path(__file__).parent / ".env"
         load_dotenv(self.env_path)
 
-        self._load_coze_vars_config()
+        self._load_llm_vars_config()
 
         # 当前页面
         self.current_page = None
@@ -109,7 +109,7 @@ class XianyuGUI:
             ("reply_settings", "回复设置"),
             ("memory", "跨窗口记忆"),
             ("merge", "多消息合并"),
-            ("coze_sessions", "会话管理"),
+            ("llm_sessions", "会话管理"),
             ("sync_products", "同步商品"),
             ("system_settings", "系统设置"),
         ]
@@ -144,7 +144,7 @@ class XianyuGUI:
         self._create_reply_settings_page()
         self._create_memory_page()
         self._create_merge_page()
-        self._create_coze_sessions_page()
+        self._create_llm_sessions_page()
         self._create_sync_products_page()
         self._create_system_settings_page()
 
@@ -166,9 +166,9 @@ class XianyuGUI:
         if page_id in self.pages:
             self.pages[page_id].pack(fill="both", expand=True)
 
-            # 如果是Coze会话页，自动刷新列表
-            if page_id == "coze_sessions" and hasattr(self, '_refresh_coze_sessions'):
-                self._refresh_coze_sessions()
+            # 如果是会话管理页，自动刷新列表
+            if page_id == "llm_sessions" and hasattr(self, '_refresh_llm_sessions'):
+                self._refresh_llm_sessions()
 
             # 如果是同步商品页，自动刷新列表
             if page_id == "sync_products" and hasattr(self, '_refresh_products_list'):
@@ -371,7 +371,7 @@ class XianyuGUI:
         prompt_frame = ttk.LabelFrame(page, text="系统提示词 (prompt)", padding=15)
         prompt_frame.pack(fill="both", expand=True, padx=20, pady=10)
 
-        ttk.Label(prompt_frame, text="在 Coze 智能体的人设中使用 {{prompt}} 引用此变量:").pack(anchor="w")
+        ttk.Label(prompt_frame, text="在 LLM 模型的系统提示词中使用 {{prompt}} 引用此变量:").pack(anchor="w")
 
         self.prompt_text = tk.Text(prompt_frame, height=8, font=("Microsoft YaHei", 9))
         self.prompt_text.pack(fill="both", expand=True, pady=5)
@@ -544,17 +544,19 @@ AI：已经是最低价了呢，质量绝对有保障。
         example_text.config(state="disabled")
 
     # ==================== 会话管理页 ====================
-    def _create_coze_sessions_page(self):
-        """创建会话管理页"""
+    def _create_llm_sessions_page(self):
+        """创建LLM会话管理页"""
         page = ttk.Frame(self.content_frame)
-        self.pages["coze_sessions"] = page
+        self.pages["llm_sessions"] = page
 
-        # 标题说明
+        # 顶部标题
+        header_frame = ttk.Frame(page)
+        header_frame.pack(fill="x", padx=20, pady=15)
         ttk.Label(
-            page,
-            text="会话管理 - 查看和管理Coze服务器上的会话",
+            header_frame,
+            text="会话管理 - 查看和管理LLM会话",
             font=("Microsoft YaHei", 12, "bold")
-        ).pack(pady=15)
+        ).pack(side="left")
 
         # 列表区域
         list_frame = ttk.Frame(page)
@@ -588,8 +590,8 @@ AI：已经是最低价了呢，质量绝对有保障。
         btn_frame = ttk.Frame(page)
         btn_frame.pack(pady=15)
 
-        ttk.Button(btn_frame, text="刷新列表", command=self._refresh_coze_sessions, width=12).pack(side="left", padx=5)
-        ttk.Button(btn_frame, text="清空Coze会话", command=self._clear_coze_sessions, width=14).pack(side="left", padx=5)
+        ttk.Button(btn_frame, text="刷新列表", command=self._refresh_llm_sessions, width=12).pack(side="left", padx=5)
+        ttk.Button(btn_frame, text="清空会话", command=self._clear_llm_sessions, width=14).pack(side="left", padx=5)
         ttk.Button(btn_frame, text="清除本地记录", command=self._clear_local_sessions, width=14).pack(side="left", padx=5)
 
         # 存储会话数据
@@ -1065,14 +1067,14 @@ AI：已经是最低价了呢，质量绝对有保障。
         page = ttk.Frame(self.content_frame)
         self.pages["system_settings"] = page
 
-        # Coze API 配置
+        # LLM API 配置
         api_frame = ttk.LabelFrame(page, text="配置设置", padding=15)
         api_frame.pack(fill="x", padx=20, pady=15)
 
-        # API Token
+        # API Key
         row1 = ttk.Frame(api_frame)
         row1.pack(fill="x", pady=5)
-        ttk.Label(row1, text="Coze API Token:", width=15).pack(side="left")
+        ttk.Label(row1, text="LLM API Key:", width=15).pack(side="left")
         self.api_token_var = tk.StringVar()
         self.api_token_entry = ttk.Entry(row1, textvariable=self.api_token_var, width=50, show="*")
         self.api_token_entry.pack(side="left", padx=5)
@@ -1081,18 +1083,18 @@ AI：已经是最低价了呢，质量绝对有保障。
         ttk.Checkbutton(row1, text="显示", variable=self.show_token,
                        command=self._toggle_token_visibility).pack(side="left", padx=5)
 
-        # Bot ID
+        # 模型名称
         row2 = ttk.Frame(api_frame)
         row2.pack(fill="x", pady=5)
-        ttk.Label(row2, text="Coze Bot ID:", width=15).pack(side="left")
+        ttk.Label(row2, text="LLM模型:", width=15).pack(side="left")
         self.bot_id_var = tk.StringVar()
         bot_id_entry = ttk.Entry(row2, textvariable=self.bot_id_var, width=50)
         bot_id_entry.pack(side="left", padx=5)
         bot_id_entry.bind("<FocusOut>", lambda e: self._auto_save_config())
-        ttk.Button(row2, text="测试连接", command=self._test_coze_connection).pack(side="left", padx=20)
+        ttk.Button(row2, text="测试连接", command=self._test_llm_connection).pack(side="left", padx=20)
 
         # 数据库配置
-        db_frame = ttk.LabelFrame(page, text="数据库配置 (对话记忆)", padding=15)
+        db_frame = ttk.LabelFrame(page, text="SQLite数据库配置 (对话记忆)", padding=15)
         db_frame.pack(fill="x", padx=20, pady=10)
 
         # 数据库地址和端口
@@ -1158,12 +1160,12 @@ AI：已经是最低价了呢，质量绝对有保障。
         self.save_status_var = tk.StringVar(value="")
         ttk.Label(save_frame, textvariable=self.save_status_var, foreground="green").pack(side="left", padx=15)
 
-        # Coze 工作流变量配置
-        coze_vars_frame = ttk.LabelFrame(page, text="Coze 工作流变量配置", padding=15)
-        coze_vars_frame.pack(fill="x", padx=20, pady=10)
+        # LLM变量配置
+        llm_vars_frame = ttk.LabelFrame(page, text="LLM变量配置", padding=15)
+        llm_vars_frame.pack(fill="x", padx=20, pady=10)
 
         # 变量配置表头
-        vars_header_frame = ttk.Frame(coze_vars_frame)
+        vars_header_frame = ttk.Frame(llm_vars_frame)
         vars_header_frame.pack(fill="x")
         ttk.Label(vars_header_frame, text="启用", width=6).pack(side="left")
         ttk.Label(vars_header_frame, text="变量名", width=15).pack(side="left", padx=5)
@@ -1171,7 +1173,7 @@ AI：已经是最低价了呢，质量绝对有保障。
 
         # 变量行容器
         self.var_entries = {}
-        vars_list_frame = ttk.Frame(coze_vars_frame)
+        vars_list_frame = ttk.Frame(llm_vars_frame)
         vars_list_frame.pack(fill="x", pady=5)
 
         var_configs = [
@@ -1211,8 +1213,8 @@ AI：已经是最低价了呢，质量绝对有保障。
     # ==================== 配置相关方法 ====================
     def _load_config(self):
         """加载配置"""
-        self.api_token_var.set(os.getenv("COZE_API_TOKEN", ""))
-        self.bot_id_var.set(os.getenv("COZE_BOT_ID", ""))
+        self.api_token_var.set(os.getenv("LLM_API_KEY", ""))
+        self.bot_id_var.set(os.getenv("LLM_MODEL", "gpt-3.5-turbo"))
         self.interval_var.set(os.getenv("XIANYU_CHECK_INTERVAL", "2"))
         self.skip_duplicate_var.set(os.getenv("SKIP_DUPLICATE_MSG", "true").lower() == "true")
         self.msg_expire_var.set(os.getenv("MSG_EXPIRE_SECONDS", "60"))
@@ -1246,8 +1248,8 @@ AI：已经是最低价了呢，质量绝对有保障。
             if not self.env_path.exists():
                 self.env_path.touch()
 
-            set_key(str(self.env_path), "COZE_API_TOKEN", self.api_token_var.get())
-            set_key(str(self.env_path), "COZE_BOT_ID", self.bot_id_var.get())
+            set_key(str(self.env_path), "LLM_API_KEY", self.api_token_var.get())
+            set_key(str(self.env_path), "LLM_MODEL", self.bot_id_var.get())
             set_key(str(self.env_path), "XIANYU_CHECK_INTERVAL", self.interval_var.get())
             set_key(str(self.env_path), "HEADLESS", "false")
             set_key(str(self.env_path), "SKIP_DUPLICATE_MSG", str(self.skip_duplicate_var.get()).lower())
@@ -1268,7 +1270,7 @@ AI：已经是最低价了呢，质量绝对有保障。
             set_key(str(self.env_path), "BROWSER_WIDTH", self.browser_width_var.get())
             set_key(str(self.env_path), "BROWSER_HEIGHT", self.browser_height_var.get())
 
-            self._save_coze_vars_config()
+            self._save_llm_vars_config()
             load_dotenv(self.env_path, override=True)
 
             # 同步更新 Config 类属性（确保运行时生效）
@@ -1340,51 +1342,56 @@ AI：已经是最低价了呢，质量绝对有保障。
             messagebox.showerror("错误", f"数据库连接失败: {e}")
             self._log(f"数据库连接失败: {e}")
 
-    def _test_coze_connection(self):
-        """测试Coze API连接"""
-        api_token = self.api_token_var.get().strip()
-        bot_id = self.bot_id_var.get().strip()
+    def _test_llm_connection(self):
+        """测试LLM API连接"""
+        api_key = self.api_token_var.get().strip()
+        model = self.bot_id_var.get().strip()
 
-        if not api_token:
-            messagebox.showerror("错误", "请先填写 Coze API Token")
+        if not api_key:
+            messagebox.showerror("错误", "请先填写 LLM API Key")
             return
-        if not bot_id:
-            messagebox.showerror("错误", "请先填写 Coze Bot ID")
+        if not model:
+            messagebox.showerror("错误", "请先填写 LLM 模型名称")
             return
 
         # 检查 token 格式
-        if api_token.startswith('/') or ':/' in api_token or api_token.endswith('.bat'):
-            messagebox.showerror("错误", "API Token 格式错误！\n\n看起来你填的是文件路径，请填写正确的 Coze API Token。\n\n正确格式示例：pat_xxxxxxxxxxxxxxxx")
+        if api_key.startswith('/') or ':/' in api_key or api_key.endswith('.bat'):
+            messagebox.showerror("错误", "API Key 格式错误！\n\n看起来你填的是文件路径，请填写正确的 LLM API Key。\n\n正确格式示例：sk-xxxxxxxxxxxxxxxxxxxxxxxx")
             return
 
         try:
             import httpx
+            from config import Config
+
             headers = {
-                "Authorization": f"Bearer {api_token}",
+                "Authorization": f"Bearer {api_key}",
                 "Content-Type": "application/json"
             }
-            # 使用 Coze API 获取 bot 信息来测试连接
-            with httpx.Client(timeout=10) as client:
-                response = client.get(
-                    f"https://api.coze.cn/v1/bot/get_online_info?bot_id={bot_id}",
-                    headers=headers
+            # 使用 LLM API 发送测试消息
+            with httpx.Client(timeout=30) as client:
+                response = client.post(
+                    f"{Config.LLM_API_BASE}/chat/completions",
+                    headers=headers,
+                    json={
+                        "model": model,
+                        "messages": [{"role": "user", "content": "你好"}],
+                        "max_tokens": 10
+                    }
                 )
-                result = response.json()
 
-                if result.get("code") == 0:
-                    bot_name = result.get("data", {}).get("name", "未知")
-                    messagebox.showinfo("成功", f"Coze API 连接成功！\n\nBot 名称: {bot_name}")
-                    self._log(f"Coze API 连接测试成功，Bot: {bot_name}")
+                if response.status_code == 200:
+                    messagebox.showinfo("成功", f"LLM API 连接成功！\n\n模型: {model}")
+                    self._log(f"LLM API 连接测试成功，模型: {model}")
                 else:
-                    error_msg = result.get("msg", "未知错误")
-                    messagebox.showerror("错误", f"Coze API 连接失败:\n{error_msg}")
-                    self._log(f"Coze API 连接失败: {error_msg}")
+                    error_msg = response.text
+                    messagebox.showerror("错误", f"LLM API 连接失败:\n{error_msg}")
+                    self._log(f"LLM API 连接失败: {error_msg}")
         except Exception as e:
-            messagebox.showerror("错误", f"Coze API 连接失败:\n{e}")
-            self._log(f"Coze API 连接失败: {e}")
+            messagebox.showerror("错误", f"LLM API 连接失败:\n{e}")
+            self._log(f"LLM API 连接失败: {e}")
 
-    def _load_coze_vars_config(self):
-        """加载Coze变量配置"""
+    def _load_llm_vars_config(self):
+        """加载LLM变量配置"""
         try:
             if self.vars_config_path.exists():
                 with open(self.vars_config_path, 'r', encoding='utf-8') as f:
@@ -1399,14 +1406,14 @@ AI：已经是最低价了呢，质量绝对有保障。
                 self.prompt_content = ''
                 self.title_grab_length = 15
         except Exception as e:
-            logger.error(f"加载Coze变量配置失败: {e}")
+            logger.error(f"加载LLM变量配置失败: {e}")
             self.coze_vars_config = DEFAULT_COZE_VARS.copy()
             self.status_mapping = DEFAULT_STATUS_MAPPING.copy()
             self.prompt_content = ''
             self.title_grab_length = 15
 
-    def _save_coze_vars_config(self):
-        """保存Coze变量配置"""
+    def _save_llm_vars_config(self):
+        """保存LLM变量配置"""
         try:
             for var_key, entry_data in self.var_entries.items():
                 self.coze_vars_config[var_key] = {
@@ -1428,25 +1435,25 @@ AI：已经是最低价了呢，质量绝对有保障。
 
             return True
         except Exception as e:
-            logger.error(f"保存Coze变量配置失败: {e}")
+            logger.error(f"保存LLM变量配置失败: {e}")
             return False
 
-    # ==================== Coze会话操作 ====================
-    def _refresh_coze_sessions(self):
-        """刷新Coze会话列表"""
+    # ==================== LLM会话操作 ====================
+    def _refresh_llm_sessions(self):
+        """刷新LLM会话列表"""
         from db_manager import db_manager
-        from coze_client import CozeClient
+        from llm_client import LLMClient
         from datetime import datetime
 
-        self.coze_status_label.config(text="正在从Coze获取会话列表...")
+        self.coze_status_label.config(text="正在从数据库获取会话列表...")
 
         def do_refresh():
             try:
-                coze_client = CozeClient()
-                result = coze_client.list_conversations_sync(page_num=1, page_size=50)
+                llm_client = LLMClient()
+                result = llm_client.list_conversations_sync(page_num=1, page_size=50)
                 self.root.after(0, lambda: on_refresh_complete(result))
-            except Exception as e:
-                self.root.after(0, lambda: on_refresh_error(e))
+            except Exception as error:
+                self.root.after(0, lambda: on_refresh_error(error))
 
         def on_refresh_complete(result):
             for item in self.coze_tree.get_children():
@@ -1487,27 +1494,27 @@ AI：已经是最低价了呢，质量绝对有保障。
                 status_text += " (还有更多)"
             self.coze_status_label.config(text=status_text)
 
-        def on_refresh_error(e):
-            self.coze_status_label.config(text=f"获取失败: {e}")
+        def on_refresh_error(error):
+            self.coze_status_label.config(text=f"获取失败: {error}")
 
         threading.Thread(target=do_refresh, daemon=True).start()
 
-    def _clear_coze_sessions(self):
-        """清空Coze会话"""
+    def _clear_llm_sessions(self):
+        """清空LLM会话"""
         from db_manager import db_manager
-        from coze_client import CozeClient
+        from llm_client import LLMClient
 
         if not self.coze_conversations_data:
             messagebox.showinfo("提示", "没有需要清空的会话")
             return
 
-        if not messagebox.askyesno("确认", f"确定要删除Coze服务器上的所有 {len(self.coze_conversations_data)} 个会话吗？"):
+        if not messagebox.askyesno("确认", f"确定要删除所有 {len(self.coze_conversations_data)} 个会话吗？"):
             return
 
         self.coze_status_label.config(text="正在删除会话...")
 
         def do_clear():
-            coze_client = CozeClient()
+            llm_client = LLMClient()
             success_count = 0
             fail_count = 0
 
@@ -1515,20 +1522,28 @@ AI：已经是最低价了呢，质量绝对有保障。
                 conv_id = conv.get('id')
                 if conv_id:
                     try:
-                        if coze_client.delete_conversation_sync(conv_id):
+                        if llm_client.delete_conversation_sync(conv_id):
                             success_count += 1
                         else:
                             fail_count += 1
                     except:
                         fail_count += 1
 
-            db_manager.clear_all_conversation_ids()
+            # 清空数据库中的会话ID
+            try:
+                conn = db_manager.connection
+                cursor = conn.cursor()
+                cursor.execute("UPDATE users SET llm_conversation_id = NULL")
+                cursor.execute("UPDATE user_sessions SET conversation_id = NULL")
+                conn.commit()
+            except:
+                pass
 
             def update_ui():
                 self.coze_status_label.config(text=f"清空完成: 成功{success_count}个, 失败{fail_count}个")
                 self._refresh_coze_sessions()
-                messagebox.showinfo("完成", f"Coze会话清空完成\n\n成功: {success_count}\n失败: {fail_count}")
-                self._log(f"已清空 {success_count} 个Coze会话")
+                messagebox.showinfo("完成", f"LLM会话清空完成\n\n成功: {success_count}\n失败: {fail_count}")
+                self._log(f"已清空 {success_count} 个LLM会话")
 
             self.root.after(0, update_ui)
 
@@ -1547,37 +1562,37 @@ AI：已经是最低价了呢，质量绝对有保障。
             messagebox.showerror("错误", "清除失败")
 
     def _clear_all_sessions(self):
-        """清空所有会话（Coze + 本地）"""
+        """清空所有会话（LLM + 本地）"""
         from db_manager import db_manager
-        from coze_client import CozeClient
+        from llm_client import LLMClient
 
-        if not messagebox.askyesno("确认", "确定要清空所有会话吗？\n\n这将同时清空：\n- Coze服务器上的会话\n- 本地数据库记录"):
+        if not messagebox.askyesno("确认", "确定要清空所有会话吗？\n\n这将同时清空：\n- LLM会话\n- 本地数据库记录"):
             return
 
         self._log("正在清空所有会话...")
 
         def do_clear():
-            coze_success = 0
-            coze_fail = 0
+            llm_success = 0
+            llm_fail = 0
 
-            # 1. 清空Coze会话
+            # 1. 清空LLM会话
             try:
-                coze_client = CozeClient()
-                result = coze_client.list_conversations_sync(page_num=1, page_size=50)
+                llm_client = LLMClient()
+                result = llm_client.list_conversations_sync(page_num=1, page_size=50)
                 conversations = result.get('conversations', [])
 
                 for conv in conversations:
                     conv_id = conv.get('id')
                     if conv_id:
                         try:
-                            if coze_client.delete_conversation_sync(conv_id):
-                                coze_success += 1
+                            if llm_client.delete_conversation_sync(conv_id):
+                                llm_success += 1
                             else:
-                                coze_fail += 1
+                                llm_fail += 1
                         except:
-                            coze_fail += 1
+                            llm_fail += 1
             except Exception as e:
-                self.root.after(0, lambda: self._log(f"获取Coze会话列表失败: {e}"))
+                self.root.after(0, lambda: self._log(f"获取LLM会话列表失败: {e}"))
 
             # 2. 清空本地数据库
             if not db_manager.connection:
@@ -1587,12 +1602,12 @@ AI：已经是最低价了呢，质量绝对有保障。
             # 更新UI
             def update_ui():
                 if db_result:
-                    msg = f"清空完成！\n\nCoze会话：成功{coze_success}个"
-                    if coze_fail > 0:
-                        msg += f"，失败{coze_fail}个"
+                    msg = f"清空完成！\n\nLLM会话：成功{llm_success}个"
+                    if llm_fail > 0:
+                        msg += f"，失败{llm_fail}个"
                     msg += "\n本地数据库：已清空"
                     messagebox.showinfo("成功", msg)
-                    self._log(f"已清空所有会话 - Coze: {coze_success}个, 本地数据库: 已清空")
+                    self._log(f"已清空所有会话 - LLM: {llm_success}个, 本地数据库: 已清空")
                 else:
                     messagebox.showerror("错误", "清空本地数据库失败")
 
@@ -1611,7 +1626,7 @@ AI：已经是最低价了呢，质量绝对有保障。
 
         ttk.Label(
             popup,
-            text="闲鱼原始状态 → 传给Coze的值 | 系统消息",
+            text="闲鱼原始状态 → 传给LLM的值 | 系统消息",
             font=("Microsoft YaHei", 10, "bold")
         ).pack(pady=10)
 
@@ -1665,12 +1680,12 @@ AI：已经是最低价了呢，质量绝对有保障。
 
         ttk.Label(
             popup,
-            text="传递给 Coze 工作流的商品信息格式",
+            text="传递给 LLM 的商品信息格式",
             font=("Microsoft YaHei", 11, "bold")
         ).pack(pady=10)
 
         # 说明文字
-        desc_text = "当用户咨询某个商品时，系统会自动从数据库获取该商品的备注信息，\n并以下列格式传递给 Coze 工作流的 product_info 变量："
+        desc_text = "当用户咨询某个商品时，系统会自动从数据库获取该商品的备注信息，\n并以下列格式传递给 LLM 的 product_info 变量："
         ttk.Label(popup, text=desc_text, justify="left", wraplength=500).pack(padx=20, pady=5, anchor="w")
 
         # 示例展示
@@ -1692,7 +1707,7 @@ AI：已经是最低价了呢，质量绝对有保障。
         example_text.config(state="disabled")
 
         # 提示
-        tip_text = "提示：在 Coze 工作流中使用 {{product_info}} 引用此变量"
+        tip_text = "提示：在 LLM 提示词中使用 {{product_info}} 引用此变量"
         ttk.Label(popup, text=tip_text, foreground="gray").pack(pady=5)
 
         ttk.Button(popup, text="关闭", command=popup.destroy, width=10).pack(pady=10)
@@ -1722,7 +1737,7 @@ AI：已经是最低价了呢，质量绝对有保障。
 
         ttk.Label(
             dialog,
-            text="配置闲鱼原始状态、传给Coze的简化状态、以及系统消息内容的映射关系",
+            text="配置闲鱼原始状态、传给LLM的简化状态、以及系统消息内容的映射关系",
             font=("Microsoft YaHei", 9)
         ).pack(pady=10)
 
@@ -2075,8 +2090,8 @@ AI：已经是最低价了呢，质量绝对有保障。
     def _validate_required_config(self) -> bool:
         """验证必要配置是否已填写"""
         validations = [
-            (self.api_token_var.get(), "请先填写 API Token"),
-            (self.bot_id_var.get(), "请先填写 Bot ID"),
+            (self.api_token_var.get(), "请先填写 LLM API Key"),
+            (self.bot_id_var.get(), "请先填写 LLM 模型名称"),
         ]
         for value, message in validations:
             if not value:

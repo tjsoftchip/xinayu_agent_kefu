@@ -159,10 +159,23 @@ class CozeVars:
 class Config:
     """系统配置"""
 
-    # Coze API 配置
-    COZE_API_TOKEN: str = os.getenv("COZE_API_TOKEN", "")
-    COZE_BOT_ID: str = os.getenv("COZE_BOT_ID", "")
-    COZE_API_BASE: str = "https://api.coze.cn"  # 国内版使用 coze.cn，海外版使用 coze.com
+    # LLM模型配置
+    LLM_PROVIDER: str = os.getenv("LLM_PROVIDER", "openai")  # openai/qwen/ernie/zhipu/baichuan/moonshot/ollama
+    LLM_API_KEY: str = os.getenv("LLM_API_KEY", "")
+    LLM_API_BASE: str = os.getenv("LLM_API_BASE", "https://api.openai.com/v1")
+    LLM_MODEL: str = os.getenv("LLM_MODEL", "gpt-3.5-turbo")
+
+    # 多模态配置
+    LLM_VISION_MODEL: str = os.getenv("LLM_VISION_MODEL", "gpt-4-vision-preview")
+    LLM_VISION_ENABLED: bool = os.getenv("LLM_VISION_ENABLED", "false").lower() == "true"
+
+    # 本地模型配置
+    LLM_LOCAL_BASE: str = os.getenv("LLM_LOCAL_BASE", "http://localhost:11434")
+    LLM_LOCAL_MODEL: str = os.getenv("LLM_LOCAL_MODEL", "llama2")
+
+    # 模型参数配置
+    LLM_MAX_TOKENS: int = int(os.getenv("LLM_MAX_TOKENS", "2000"))
+    LLM_TEMPERATURE: float = float(os.getenv("LLM_TEMPERATURE", "0.7"))
 
     # 闲鱼配置
     XIANYU_CHECK_INTERVAL: int = int(os.getenv("XIANYU_CHECK_INTERVAL", "10"))
@@ -197,20 +210,14 @@ class Config:
     BROWSER_WIDTH: int = int(os.getenv("BROWSER_WIDTH", "1280"))  # 浏览器窗口宽度
     BROWSER_HEIGHT: int = int(os.getenv("BROWSER_HEIGHT", "800"))  # 浏览器窗口高度
 
-    # MySQL数据库配置
-    db_host: str = os.getenv("DB_HOST", "localhost")
-    db_port: str = os.getenv("DB_PORT", "3306")
-    db_user: str = os.getenv("DB_USER", "root")
-    db_password: str = os.getenv("DB_PASSWORD", "root")
-    db_name: str = os.getenv("DB_NAME", "xianyu")
+    # SQLite数据库配置
+    DB_TYPE: str = os.getenv("DB_TYPE", "sqlite")
+    DB_PATH: str = os.getenv("DB_PATH", str(Path(__file__).parent / "xianyu.db"))
 
     @classmethod
     def validate(cls) -> bool:
         """验证必要配置是否完整"""
-        if not cls.COZE_API_TOKEN:
-            print("错误: 请设置 COZE_API_TOKEN")
-            return False
-        if not cls.COZE_BOT_ID:
-            print("错误: 请设置 COZE_BOT_ID")
+        if not cls.LLM_API_KEY and cls.LLM_PROVIDER != "ollama":
+            print("错误: 请设置 LLM_API_KEY")
             return False
         return True
